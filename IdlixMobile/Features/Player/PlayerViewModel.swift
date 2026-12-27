@@ -233,6 +233,18 @@ public enum PlaybackSpeed: Float, CaseIterable, Identifiable, Sendable {
     }
 }
 
+public struct AudioTrackOption: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let displayName: String
+    public let languageTag: String?
+
+    public init(id: String, displayName: String, languageTag: String?) {
+        self.id = id
+        self.displayName = displayName
+        self.languageTag = languageTag
+    }
+}
+
 @MainActor
 public final class PlayerViewModel: ObservableObject {
     public let streamUrl: String
@@ -262,6 +274,8 @@ public final class PlayerViewModel: ObservableObject {
     @Published public private(set) var playbackSpeed: PlaybackSpeed = PlaybackSpeed.stored()
     @Published public private(set) var availableQualities: [HlsVariant] = []
     @Published public private(set) var selectedQualityUri: String? = nil
+    @Published public private(set) var audioTrackOptions: [AudioTrackOption] = []
+    @Published public private(set) var selectedAudioTrackId: String? = nil
     public private(set) var isOfflinePlayback: Bool = false
 
     public var isQualitySelectionAvailable: Bool {
@@ -287,6 +301,7 @@ public final class PlayerViewModel: ObservableObject {
     private var audioBoostAttachTask: Task<Void, Never>?
     private let audioBooster = AudioVolumeBooster()
     private var cachedLegibleGroup: AVMediaSelectionGroup?
+    private var cachedAudibleGroup: AVMediaSelectionGroup?
     private var cachedPipSubtitleOption: AVMediaSelectionOption?
     private var userPaused: Bool = false
     private var activePlaybackUrl: URL?
@@ -540,6 +555,7 @@ public final class PlayerViewModel: ObservableObject {
                         self.startPlayback()
                     }
                     await self.loadAndSyncPipSubtitleSelection()
+                    await self.loadAudioTracks()
                     if self.volume > 1.001 {
                         await self.audioBooster.attachIfNeeded(to: currentItem)
                     }
@@ -607,6 +623,7 @@ public final class PlayerViewModel: ObservableObject {
 
         cachedLegibleGroup = nil
         cachedPipSubtitleOption = nil
+        cachedAudibleGroup = nil
         pendingResumeTime = resumePosition
         currentTime = resumePosition
         isBuffering = true
@@ -694,6 +711,56 @@ public final class PlayerViewModel: ObservableObject {
     public func toggleMute() {
         isMuted.toggle()
         player?.isMuted = isMuted
+    }
+
+    public func selectAudioTrack(id: String) {
+        guard let item = player?.currentItem, let group = cachedAudibleGroup,
+              let option = group.options.first(where: { audioOptionId($0, in: group) == id }) else { return }
+        item.select(option, in: group)
+        selectedAudioTrackId = id
+    }
+
+    private func audioOptionId(_ option: AVMediaSelectionOption, in group: AVMediaSelectionGroup) -> String {
+        let base = "\(option.displayName)|\(option.extendedLanguageTag ?? "")"
+        let duplicates = group.options.filter {
+            "\($0.displayName)|\($0.extendedLanguageTag ?? "")" == base
+        }
+        guard duplicates.count > 1, let index = group.options.firstIndex(of: option) else {
+            return base
+        }
+        return "\(base)|\(index)"
+    }
+
+    private func loadAudioTracks() async {
+        guard let item = player?.currentItem else { return }
+        guard let group = try? await item.asset.loadMediaSelectionGroup(for: .audible) else {
+            cachedAudibleGroup = nil
+            audioTrackOptions = []
+            return
+        }
+        cachedAudibleGroup = group
+        audioTrackOptions = group.options.map { option in
+            AudioTrackOption(
+                id: audioOptionId(option, in: group),
+                displayName: option.displayName,
+                languageTag: option.extendedLanguageTag
+            )
+        }
+
+        if let selectedAudioTrackId,
+           let option = group.options.first(where: { audioOptionId($0, in: group) == selectedAudioTrackId }) {
+            item.select(option, in: group)
+            return
+        }
+        if let current = item.currentMediaSelection.selectedMediaOption(in: group) {
+            selectedAudioTrackId = audioOptionId(current, in: group)
+        } else if let defaultOption = group.defaultOption {
+            item.select(defaultOption, in: group)
+            selectedAudioTrackId = audioOptionId(defaultOption, in: group)
+        } else if let first = group.options.first {
+            item.select(first, in: group)
+            selectedAudioTrackId = audioOptionId(first, in: group)
+        }
     }
 
     public func selectAndLoadSubtitle(_ sub: SubtitleTrack?) {
@@ -919,6 +986,9 @@ public final class PlayerViewModel: ObservableObject {
         LocalHlsServer.shared.resetQualitySelection()
         availableQualities = []
         selectedQualityUri = nil
+        audioTrackOptions = []
+        selectedAudioTrackId = nil
+        cachedAudibleGroup = nil
         activePlaybackUrl = nil
         activeAssetHeaders = nil
 
