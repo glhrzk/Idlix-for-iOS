@@ -188,26 +188,41 @@ public final class AudioVolumeBooster {
 }
 
 public enum PlaybackSpeed: Float, CaseIterable, Identifiable, Sendable {
-    case slow = 0.5
+    case x025 = 0.25
+    case x05 = 0.5
+    case x075 = 0.75
     case normal = 1.0
-    case fast = 2.0
+    case x125 = 1.25
+    case x15 = 1.5
+    case x175 = 1.75
+    case x2 = 2.0
+    case x25 = 2.5
+    case x3 = 3.0
+    case x4 = 4.0
+    case x5 = 5.0
 
     public var id: Float { rawValue }
 
     public var shortLabel: String {
-        switch self {
-        case .slow: return "0.5x"
-        case .normal: return "1x"
-        case .fast: return "2x"
-        }
+        let value = rawValue == rawValue.rounded()
+            ? String(format: "%.0f", rawValue)
+            : String(format: "%g", rawValue)
+        return "\(value)x"
     }
 
     public var menuLabel: String {
-        switch self {
-        case .slow: return L10n.playbackSpeedSlow
-        case .normal: return L10n.playbackSpeedNormal
-        case .fast: return L10n.playbackSpeedFast
-        }
+        self == .normal ? L10n.playbackSpeedNormal : shortLabel
+    }
+
+    public static let defaultsKey = "player.playbackSpeed"
+
+    public static func stored(in defaults: UserDefaults = .standard) -> PlaybackSpeed {
+        let raw = defaults.float(forKey: defaultsKey)
+        return PlaybackSpeed(rawValue: raw) ?? .normal
+    }
+
+    public func store(in defaults: UserDefaults = .standard) {
+        defaults.set(rawValue, forKey: Self.defaultsKey)
     }
 
     public func stepped(by delta: Int) -> PlaybackSpeed {
@@ -244,7 +259,7 @@ public final class PlayerViewModel: ObservableObject {
 
     @Published public var volume: Float = 1.0
     @Published public var isMuted: Bool = false
-    @Published public private(set) var playbackSpeed: PlaybackSpeed = .normal
+    @Published public private(set) var playbackSpeed: PlaybackSpeed = PlaybackSpeed.stored()
     public private(set) var isOfflinePlayback: Bool = false
 
     public var isVolumeBoosted: Bool {
@@ -532,6 +547,7 @@ public final class PlayerViewModel: ObservableObject {
 
     public func setPlaybackSpeed(_ speed: PlaybackSpeed) {
         playbackSpeed = speed
+        speed.store()
         guard let player else { return }
         player.defaultRate = speed.rawValue
         if player.rate != 0 {

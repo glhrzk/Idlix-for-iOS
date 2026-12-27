@@ -16,15 +16,31 @@ final class OfflineExportAndSettingsTests: XCTestCase {
     }
 
     func testPlaybackSpeedValuesAndStepping() {
-        XCTAssertEqual(PlaybackSpeed.allCases, [.slow, .normal, .fast])
-        XCTAssertEqual(PlaybackSpeed.slow.rawValue, 0.5)
-        XCTAssertEqual(PlaybackSpeed.normal.rawValue, 1.0)
-        XCTAssertEqual(PlaybackSpeed.fast.rawValue, 2.0)
+        XCTAssertEqual(
+            PlaybackSpeed.allCases.map(\.rawValue),
+            [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 5.0]
+        )
+        XCTAssertEqual(PlaybackSpeed.normal.shortLabel, "1x")
+        XCTAssertEqual(PlaybackSpeed.x025.shortLabel, "0.25x")
+        XCTAssertEqual(PlaybackSpeed.x125.shortLabel, "1.25x")
+        XCTAssertEqual(PlaybackSpeed.x5.shortLabel, "5x")
 
-        XCTAssertEqual(PlaybackSpeed.normal.stepped(by: -1), .slow)
-        XCTAssertEqual(PlaybackSpeed.slow.stepped(by: -1), .slow)
-        XCTAssertEqual(PlaybackSpeed.normal.stepped(by: 1), .fast)
-        XCTAssertEqual(PlaybackSpeed.fast.stepped(by: 1), .fast)
+        XCTAssertEqual(PlaybackSpeed.normal.stepped(by: -1), .x075)
+        XCTAssertEqual(PlaybackSpeed.x025.stepped(by: -1), .x025)
+        XCTAssertEqual(PlaybackSpeed.normal.stepped(by: 1), .x125)
+        XCTAssertEqual(PlaybackSpeed.x5.stepped(by: 1), .x5)
+    }
+
+    func testPlaybackSpeedPersistence() {
+        let suiteName = "com.idlix.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        XCTAssertEqual(PlaybackSpeed.stored(in: defaults), .normal)
+        PlaybackSpeed.x15.store(in: defaults)
+        XCTAssertEqual(PlaybackSpeed.stored(in: defaults), .x15)
+        defaults.set(Float(9.0), forKey: PlaybackSpeed.defaultsKey)
+        XCTAssertEqual(PlaybackSpeed.stored(in: defaults), .normal)
     }
 
     func testOfflineStorageSanitizationAndNaming() {

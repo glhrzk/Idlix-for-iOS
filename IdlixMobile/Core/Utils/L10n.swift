@@ -244,9 +244,7 @@ public enum L10n {
 
     // MARK: - Playback Speed
     public static var playbackSpeedTitle: String { tr("playback_speed_title") }
-    public static var playbackSpeedSlow: String { tr("playback_speed_slow") }
     public static var playbackSpeedNormal: String { tr("playback_speed_normal") }
-    public static var playbackSpeedFast: String { tr("playback_speed_fast") }
 
     // MARK: - Volume Boost
     public static var volumeBoostTitle: String { tr("volume_boost_title") }
