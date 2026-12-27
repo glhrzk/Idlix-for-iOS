@@ -25,28 +25,33 @@ jobs:
             sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
           fi
           xcodebuild -version
+          echo "::notice::Xcode apps: $(ls -d /Applications/Xcode*.app | tr '\n' ' ')"
+          echo "::notice::Selected: $(xcodebuild -version | tr '\n' ' ' )"
       - name: Build iOS (simulator)
         run: |
+          set -o pipefail
           xcodebuild -project IdlixMobile.xcodeproj -scheme IdlixMobile \
             -configuration Debug -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO build
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee -a build.log
       - name: Build macOS app
         run: |
+          set -o pipefail
           xcodebuild -project IdlixMobile.xcodeproj -scheme IdlixMac \
             -configuration Release -destination 'platform=macOS' \
             -derivedDataPath ./DerivedData \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" DEVELOPMENT_TEAM="" \
-            build
+            build 2>&1 | tee -a build.log
           mkdir -p dist
           ditto DerivedData/Build/Products/Release/Idlix.app dist/Idlix.app
           cd dist && zip -qry Idlix-macOS.zip Idlix.app
       - name: Build unsigned iOS IPA
         run: |
+          set -o pipefail
           xcodebuild -project IdlixMobile.xcodeproj -scheme IdlixMobile \
             -configuration Release -sdk iphoneos \
             -derivedDataPath ./DerivedDataIOS \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-            build
+            build 2>&1 | tee -a build.log
           mkdir -p Payload
           cp -R DerivedDataIOS/Build/Products/Release-iphoneos/IdlixMobile.app Payload/
           zip -qry dist/Idlix-unsigned.ipa Payload
@@ -58,6 +63,15 @@ jobs:
             dist/Idlix-macOS.zip
             dist/Idlix-unsigned.ipa
           retention-days: 14
+      - name: Publish build log as temporary pre-release
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create tmp-player-options --title "Temp player-options build" \
+            --notes "Temporary build for testing. Safe to delete." --prerelease 2>/dev/null || true
+          gh release upload tmp-player-options build.log --clobber || true
+          grep -E "error:|BUILD FAILED|does not contain|Cannot find|no such" build.log | head -n 40 | while IFS= read -r line; do echo "::error::$line"; done || true
       - name: Publish builds as temporary pre-release
         if: success()
         env:
