@@ -59,7 +59,7 @@ public struct HlsVariant: Identifiable, Equatable, Sendable {
         if bandwidth > 0 {
             parts.append(String(format: "%.1f Mbps", Double(bandwidth) / 1_000_000.0))
         }
-        return parts.isEmpty ? "HD" : parts.joined(separator: " \u00b7 ")
+        return parts.isEmpty ? "HD" : parts.joined(separator:  \u{00B7} ")
     }
 }
 

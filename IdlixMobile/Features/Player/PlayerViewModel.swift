@@ -205,8 +205,8 @@ public enum PlaybackSpeed: Float, CaseIterable, Identifiable, Sendable {
 
     public var shortLabel: String {
         let value = rawValue == rawValue.rounded()
-            ? String(format: "%.0f", rawValue)
-            : String(format: "%g", rawValue)
+            ? String(format: "%.0f", Double(rawValue))
+            : String(format: "%g", Double(rawValue))
         return "\(value)x"
     }
 
@@ -916,7 +916,7 @@ public final class PlayerViewModel: ObservableObject {
                     parts.append(String(format: "%.0f kHz", asbd.mSampleRate / 1000.0))
                 }
             }
-            info.audioDescription = parts.joined(separator: " \u00b7 ")
+            info.audioDescription = parts.joined(separator:  \u{00B7} ")
         }
 
         return info

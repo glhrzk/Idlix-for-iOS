@@ -140,15 +140,15 @@ public struct PlayerOptionsSheet: View {
         onSelect: @escaping (Int) -> Void
     ) -> some View {
         List {
-            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+            ForEach(items.indices, id: \.self) { index in
                 Button {
                     onSelect(index)
                 } label: {
                     HStack {
-                        Text(item.label)
+                        Text(items[index].label)
                             .foregroundColor(.primary)
                         Spacer()
-                        if item.isSelected {
+                        if items[index].isSelected {
                             Image(systemName: "checkmark")
                                 .foregroundColor(.yellow)
                         }

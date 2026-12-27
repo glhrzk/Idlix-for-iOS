@@ -33,6 +33,7 @@ public struct PlayerControlsView: View {
     @State private var volumeFeedback: Double?
     @State private var volumeDragStart: Float?
     @State private var brightnessFeedback: Double?
+    @State private var brightnessDragStart: CGFloat?
     @State private var showsUnlockButton = false
     @State private var unlockHideTimer: Task<Void, Never>?
 
@@ -86,12 +87,16 @@ public struct PlayerControlsView: View {
                         .onTapGesture(count: 2) {
                             triggerDoubleTapSeek(delta: -10)
                         }
+                        .onTapGesture(count: 1) {
+                            toggleControls()
+                        }
                         .gesture(
                             DragGesture(minimumDistance: 15)
                                 .onChanged { value in
                                     handleBrightnessDrag(translationY: value.translation.height)
                                 }
                                 .onEnded { _ in
+                                    brightnessDragStart = nil
                                     withAnimation { brightnessFeedback = nil }
                                 }
                         )
@@ -101,6 +106,9 @@ public struct PlayerControlsView: View {
                         .contentShape(Rectangle())
                         .onTapGesture(count: 2) {
                             triggerDoubleTapSeek(delta: 10)
+                        }
+                        .onTapGesture(count: 1) {
+                            toggleControls()
                         }
                         .gesture(
                             DragGesture(minimumDistance: 15)
@@ -113,9 +121,6 @@ public struct PlayerControlsView: View {
                                 }
                         )
                 }
-            }
-            .onTapGesture(count: 1) {
-                toggleControls()
             }
             #elseif os(macOS)
             Color.clear
@@ -260,11 +265,24 @@ public struct PlayerControlsView: View {
                         .accentColor(.yellow)
 
                         HStack {
-                            Text(formatTime(currentTime))
+                            Text(formatTime(isDraggingSlider ? sliderValue : currentTime))
                                 .font(.caption.monospacedDigit())
                                 .foregroundColor(.white)
 
-                            #if os(macOS)
+                            #if os(iOS)
+                            Button(action: {
+                                onToggleMute?()
+                                resetTimer()
+                            }) {
+                                Image(systemName: volumeIconName)
+                                    .font(.subheadline)
+                                    .foregroundColor(.white)
+                                    .frame(width: 22)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(isMuted ? L10n.unmute : L10n.mute)
+                            .padding(.leading, 10)
+                            #elseif os(macOS)
                             if let onVolumeChange {
                                 HStack(spacing: 6) {
                                     Button(action: {
@@ -558,9 +576,12 @@ public struct PlayerControlsView: View {
     #if os(iOS)
     private func handleBrightnessDrag(translationY: CGFloat) {
         guard let screen = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen else { return }
-        let currentBri = screen.brightness
+        let baseBrightness = brightnessDragStart ?? screen.brightness
+        if brightnessDragStart == nil {
+            brightnessDragStart = baseBrightness
+        }
         let delta = -translationY / 400.0
-        let newBri = min(max(currentBri + delta, 0), 1)
+        let newBri = min(max(baseBrightness + delta, 0), 1)
         screen.brightness = newBri
         brightnessFeedback = Double(newBri)
     }
