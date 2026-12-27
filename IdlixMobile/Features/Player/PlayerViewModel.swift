@@ -233,6 +233,34 @@ public enum PlaybackSpeed: Float, CaseIterable, Identifiable, Sendable {
     }
 }
 
+public enum PlayerAspectRatio: String, CaseIterable, Identifiable, Sendable {
+    case original
+    case ratio16x9 = "16:9"
+    case ratio4x3 = "4:3"
+    case ratio21x9 = "21:9"
+    case stretch
+
+    public var id: String { rawValue }
+
+    public var ratio: CGFloat? {
+        switch self {
+        case .original, .stretch: return nil
+        case .ratio16x9: return 16.0 / 9.0
+        case .ratio4x3: return 4.0 / 3.0
+        case .ratio21x9: return 21.0 / 9.0
+        }
+    }
+
+    public func fittedSize(in container: CGSize) -> CGSize {
+        guard let ratio, container.width > 0, container.height > 0 else { return container }
+        let widthForHeight = container.height * ratio
+        if widthForHeight <= container.width {
+            return CGSize(width: widthForHeight, height: container.height)
+        }
+        return CGSize(width: container.width, height: container.width / ratio)
+    }
+}
+
 public struct AudioTrackOption: Identifiable, Equatable, Sendable {
     public let id: String
     public let displayName: String
@@ -276,6 +304,7 @@ public final class PlayerViewModel: ObservableObject {
     @Published public private(set) var selectedQualityUri: String? = nil
     @Published public private(set) var audioTrackOptions: [AudioTrackOption] = []
     @Published public private(set) var selectedAudioTrackId: String? = nil
+    @Published public var aspectRatio: PlayerAspectRatio = .original
     public private(set) var isOfflinePlayback: Bool = false
 
     public var isQualitySelectionAvailable: Bool {

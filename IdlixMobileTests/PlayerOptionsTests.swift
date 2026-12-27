@@ -82,3 +82,19 @@ final class PlayerOptionsTests: XCTestCase {
         XCTAssertFalse(filtered.contains("720/index.m3u8"))
     }
 }
+
+final class PlayerAspectRatioTests: XCTestCase {
+    func testFittedSizeForFixedRatios() {
+        let container = CGSize(width: 800, height: 400)
+        XCTAssertEqual(
+            PlayerAspectRatio.ratio4x3.fittedSize(in: container),
+            CGSize(width: 400.0 * 4.0 / 3.0, height: 400)
+        )
+        XCTAssertEqual(
+            PlayerAspectRatio.ratio21x9.fittedSize(in: container),
+            CGSize(width: 800, height: 800.0 * 9.0 / 21.0)
+        )
+        XCTAssertEqual(PlayerAspectRatio.original.fittedSize(in: container), container)
+        XCTAssertEqual(PlayerAspectRatio.stretch.fittedSize(in: container), container)
+    }
+}

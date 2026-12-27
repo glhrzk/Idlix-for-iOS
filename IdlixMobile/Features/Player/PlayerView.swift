@@ -58,9 +58,18 @@ public struct PlayerView: View {
             playerBgColor.ignoresSafeArea()
 
             if let player = viewModel.player {
-                VideoPlayerWrapper(player: player, backgroundColorARGB: playerBgArgb)
+                GeometryReader { geo in
+                    let videoSize = viewModel.aspectRatio.fittedSize(in: geo.size)
+                    VideoPlayerWrapper(
+                        player: player,
+                        backgroundColorARGB: playerBgArgb,
+                        videoGravity: viewModel.aspectRatio == .stretch ? .resize : .resizeAspect
+                    )
+                    .frame(width: videoSize.width, height: videoSize.height)
                     .background(playerBgColor)
-                    .ignoresSafeArea(edges: viewModel.isFullscreen ? .all : [])
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .ignoresSafeArea(edges: viewModel.isFullscreen ? .all : [])
             }
 
             // Custom Subtitle Overlay (hidden in PiP since AVFoundation renders native WebVTT subtitles)
@@ -443,17 +452,19 @@ private final class PlayerLayerUIView: UIView {
 private struct VideoPlayerWrapper: UIViewRepresentable {
     let player: AVPlayer
     let backgroundColorARGB: UInt32
+    var videoGravity: AVLayerVideoGravity = .resizeAspect
 
     func makeUIView(context: Context) -> PlayerLayerUIView {
         let view = PlayerLayerUIView()
         view.playerLayer.player = player
-        view.playerLayer.videoGravity = .resizeAspect
+        view.playerLayer.videoGravity = videoGravity
         applyBackground(to: view)
         PipManager.shared.setup(with: view.playerLayer)
         return view
     }
 
     func updateUIView(_ uiView: PlayerLayerUIView, context: Context) {
+        uiView.playerLayer.videoGravity = videoGravity
         if uiView.playerLayer.player !== player {
             uiView.playerLayer.player = player
             PipManager.shared.setup(with: uiView.playerLayer)
@@ -527,17 +538,19 @@ private final class PlayerLayerNSView: NSView {
 private struct VideoPlayerWrapper: NSViewRepresentable {
     let player: AVPlayer
     let backgroundColorARGB: UInt32
+    var videoGravity: AVLayerVideoGravity = .resizeAspect
 
     func makeNSView(context: Context) -> PlayerLayerNSView {
         let view = PlayerLayerNSView()
         view.playerLayer.player = player
-        view.playerLayer.videoGravity = .resizeAspect
+        view.playerLayer.videoGravity = videoGravity
         applyBackground(to: view)
         PipManager.shared.setup(with: view.playerLayer)
         return view
     }
 
     func updateNSView(_ nsView: PlayerLayerNSView, context: Context) {
+        nsView.playerLayer.videoGravity = videoGravity
         if nsView.playerLayer.player !== player {
             nsView.playerLayer.player = player
             PipManager.shared.setup(with: nsView.playerLayer)
