@@ -6,11 +6,14 @@ on:
       - feat/player-options
   workflow_dispatch:
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
 jobs:
-  ping:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo runner-ok
   build:
     runs-on: macos-15
     steps:
@@ -55,3 +58,11 @@ jobs:
             dist/Idlix-macOS.zip
             dist/Idlix-unsigned.ipa
           retention-days: 14
+      - name: Publish builds as temporary pre-release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create tmp-player-options --title "Temp player-options build" \
+            --notes "Temporary build for testing. Safe to delete." --prerelease 2>/dev/null || true
+          gh release upload tmp-player-options dist/Idlix-macOS.zip dist/Idlix-unsigned.ipa --clobber
