@@ -1,0 +1,23 @@
+build:
+  tags:
+    - saas-macos-medium-m1
+  image: macos-15-xcode-16
+  script:
+    - ls -d /Applications/Xcode*.app
+    - |
+      if ls -d /Applications/Xcode_26*.app >/dev/null 2>&1; then
+        sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
+      fi
+    - xcodebuild -version
+    - xcodebuild -project IdlixMobile.xcodeproj -scheme IdlixMobile -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+    - xcodebuild -project IdlixMobile.xcodeproj -scheme IdlixMac -configuration Release -destination 'platform=macOS' -derivedDataPath ./DerivedData CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" DEVELOPMENT_TEAM="" build
+    - mkdir -p dist && ditto DerivedData/Build/Products/Release/Idlix.app dist/Idlix.app && cd dist && zip -qry Idlix-macOS.zip Idlix.app && cd ..
+    - xcodebuild -project IdlixMobile.xcodeproj -scheme IdlixMobile -configuration Release -sdk iphoneos -derivedDataPath ./DerivedDataIOS CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+    - mkdir -p Payload && cp -R DerivedDataIOS/Build/Products/Release-iphoneos/IdlixMobile.app Payload/ && zip -qry dist/Idlix-unsigned.ipa Payload
+  artifacts:
+    paths:
+      - dist/Idlix-macOS.zip
+      - dist/Idlix-unsigned.ipa
+    expire_in: 2 weeks
+  rules:
+    - if: $CI_COMMIT_BRANCH == "feat/player-options"
