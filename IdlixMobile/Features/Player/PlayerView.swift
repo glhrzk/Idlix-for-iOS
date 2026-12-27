@@ -12,6 +12,7 @@ public struct PlayerView: View {
     @ObservedObject private var authStore = AuthSessionStore.shared
     @ObservedObject private var pipManager = PipManager.shared
     @State private var isShowingPositionEditor = false
+    @State private var isShowingOptions = false
     @State private var isShowingAccountSheet = false
     #if os(macOS)
     @FocusState private var isPlayerFocused: Bool
@@ -191,9 +192,12 @@ public struct PlayerView: View {
                     onOpenSubtitlePicker: {
                         viewModel.isShowingSubtitlePicker = true
                     },
-                    playbackSpeed: viewModel.playbackSpeed,
-                    onSelectSpeed: { speed in
-                        viewModel.setPlaybackSpeed(speed)
+                    isLocked: viewModel.isControlsLocked,
+                    onOpenOptions: {
+                        isShowingOptions = true
+                    },
+                    onUnlock: {
+                        viewModel.isControlsLocked = false
                     },
                     onDismiss: {
                         viewModel.cleanup()
@@ -235,6 +239,11 @@ public struct PlayerView: View {
                     }
                 }
             )
+        }
+        .sheet(isPresented: $isShowingOptions) {
+            PlayerOptionsSheet(viewModel: viewModel) {
+                viewModel.isControlsLocked = true
+            }
         }
         .editorFullScreenPresentation(isPresented: $isShowingPositionEditor) {
             NavigationStack {
@@ -355,6 +364,9 @@ public struct PlayerView: View {
         .onChange(of: viewModel.isShowingSubtitlePicker) { _, showing in
             if !showing { isPlayerFocused = true }
         }
+        .onChange(of: isShowingOptions) { _, showing in
+            if !showing { isPlayerFocused = true }
+        }
         .onChange(of: isShowingPositionEditor) { _, showing in
             if !showing { isPlayerFocused = true }
         }
@@ -386,7 +398,7 @@ public struct PlayerView: View {
         escapeKeyMonitor.start { event in
             MainActor.assumeIsolated {
                 // Let sheets, alerts, or text inputs handle Escape normally
-                if viewModel.isShowingSubtitlePicker || isShowingPositionEditor || isShowingAccountSheet {
+                if viewModel.isShowingSubtitlePicker || isShowingPositionEditor || isShowingAccountSheet || isShowingOptions {
                     return false
                 }
                 if NSApp.modalWindow != nil {

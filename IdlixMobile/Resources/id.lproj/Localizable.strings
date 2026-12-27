@@ -234,3 +234,30 @@
 "download_missing_file" = "File dihapus dari Files";
 "show_in_files" = "Tampilkan di Files";
 "redownload" = "Unduh Ulang";
+
+/* Player Options */
+"player_options" = "Opsi Player";
+"quality" = "Kualitas";
+"quality_auto" = "Otomatis";
+"quality_unavailable" = "Pilihan kualitas tidak tersedia untuk stream ini";
+"audio_track" = "Trek Audio";
+"audio_unavailable" = "Tidak ada trek audio yang tersedia";
+"aspect_ratio" = "Rasio Aspek";
+"aspect_original" = "Asli";
+"aspect_stretch" = "Regangkan";
+"jump_to_time" = "Lompat ke Waktu";
+"jump_position_format" = "Posisi %@ dari %@";
+"jump_invalid" = "Masukkan waktu yang valid dalam durasi";
+"jump_go" = "Lompat";
+"video_info" = "Info Video";
+"info_resolution" = "Resolusi";
+"info_codec" = "Codec";
+"info_bitrate" = "Bitrate";
+"info_frame_rate" = "Frame Rate";
+"info_audio" = "Audio";
+"info_duration" = "Durasi";
+"lock_player" = "Kunci Player";
+"unlock_player" = "Buka Kunci";
+"mute" = "Bisukan";
+"unmute" = "Nyalakan Suara";
+"subtitles_title" = "Subtitle";

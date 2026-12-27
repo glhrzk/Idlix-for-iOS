@@ -256,4 +256,33 @@ public enum L10n {
     public static var downloadMissingFile: String { tr("download_missing_file") }
     public static var showInFiles: String { tr("show_in_files") }
     public static var redownload: String { tr("redownload") }
+
+    // MARK: - Player Options
+    public static var playerOptions: String { tr("player_options") }
+    public static var quality: String { tr("quality") }
+    public static var qualityAuto: String { tr("quality_auto") }
+    public static var qualityUnavailable: String { tr("quality_unavailable") }
+    public static var audioTrack: String { tr("audio_track") }
+    public static var audioUnavailable: String { tr("audio_unavailable") }
+    public static var aspectRatio: String { tr("aspect_ratio") }
+    public static var aspectOriginal: String { tr("aspect_original") }
+    public static var aspectStretch: String { tr("aspect_stretch") }
+    public static var jumpToTime: String { tr("jump_to_time") }
+    public static func jumpPosition(current: String, duration: String) -> String {
+        tr("jump_position_format", current, duration)
+    }
+    public static var jumpInvalid: String { tr("jump_invalid") }
+    public static var jumpGo: String { tr("jump_go") }
+    public static var videoInfo: String { tr("video_info") }
+    public static var infoResolution: String { tr("info_resolution") }
+    public static var infoCodec: String { tr("info_codec") }
+    public static var infoBitrate: String { tr("info_bitrate") }
+    public static var infoFrameRate: String { tr("info_frame_rate") }
+    public static var infoAudio: String { tr("info_audio") }
+    public static var infoDuration: String { tr("info_duration") }
+    public static var lockPlayer: String { tr("lock_player") }
+    public static var unlockPlayer: String { tr("unlock_player") }
+    public static var mute: String { tr("mute") }
+    public static var unmute: String { tr("unmute") }
+    public static var subtitlesTitle: String { tr("subtitles_title") }
 }

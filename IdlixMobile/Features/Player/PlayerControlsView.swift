@@ -18,8 +18,9 @@ public struct PlayerControlsView: View {
     public let onTogglePlay: () -> Void
     public let onToggleFullscreen: () -> Void
     public let onOpenSubtitlePicker: () -> Void
-    public let playbackSpeed: PlaybackSpeed
-    public let onSelectSpeed: ((PlaybackSpeed) -> Void)?
+    public let isLocked: Bool
+    public let onOpenOptions: () -> Void
+    public let onUnlock: () -> Void
     public let onDismiss: () -> Void
 
     @State private var isShowingControls = true
@@ -32,6 +33,8 @@ public struct PlayerControlsView: View {
     @State private var volumeFeedback: Double?
     @State private var volumeDragStart: Float?
     @State private var brightnessFeedback: Double?
+    @State private var showsUnlockButton = false
+    @State private var unlockHideTimer: Task<Void, Never>?
 
     public init(
         title: String,
@@ -47,8 +50,9 @@ public struct PlayerControlsView: View {
         onTogglePlay: @escaping () -> Void,
         onToggleFullscreen: @escaping () -> Void,
         onOpenSubtitlePicker: @escaping () -> Void,
-        playbackSpeed: PlaybackSpeed = .normal,
-        onSelectSpeed: ((PlaybackSpeed) -> Void)? = nil,
+        isLocked: Bool = false,
+        onOpenOptions: @escaping () -> Void = {},
+        onUnlock: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void
     ) {
         self.title = title
@@ -64,8 +68,9 @@ public struct PlayerControlsView: View {
         self.onTogglePlay = onTogglePlay
         self.onToggleFullscreen = onToggleFullscreen
         self.onOpenSubtitlePicker = onOpenSubtitlePicker
-        self.playbackSpeed = playbackSpeed
-        self.onSelectSpeed = onSelectSpeed
+        self.isLocked = isLocked
+        self.onOpenOptions = onOpenOptions
+        self.onUnlock = onUnlock
         self.onDismiss = onDismiss
     }
 
@@ -126,7 +131,7 @@ public struct PlayerControlsView: View {
             #endif
 
             // Controls Overlay
-            if isShowingControls {
+            if isShowingControls && !isLocked {
                 Color.black.opacity(0.4)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
@@ -172,9 +177,20 @@ public struct PlayerControlsView: View {
                             volumeBoostMenu(onChange: onVolumeChange)
                         }
 
-                        if let onSelectSpeed {
-                            speedMenu(onSelect: onSelectSpeed)
+                        Button(action: {
+                            hideTimer?.cancel()
+                            onOpenOptions()
+                        }) {
+                            Image(systemName: "gearshape.fill")
+                                .font(.title3)
+                                .foregroundColor(.white)
+                                .padding(10)
+                                .background(Circle().fill(Color.black.opacity(0.5)))
                         }
+                        .macPlainButtonStyle()
+                        #if os(macOS)
+                        .help(L10n.playerOptions)
+                        #endif
 
                         Button(action: onOpenSubtitlePicker) {
                             Image(systemName: "captions.bubble.fill")
@@ -315,7 +331,7 @@ public struct PlayerControlsView: View {
             }
 
             // Seek Feedback Indicator
-            if let seekText = seekFeedbackText {
+            if let seekText = seekFeedbackText, !isLocked {
                 VStack(spacing: 8) {
                     Image(systemName: seekText.contains("+") ? "forward.fill" : "backward.fill")
                         .font(.title)
@@ -329,10 +345,10 @@ public struct PlayerControlsView: View {
             }
 
             // Brightness / Volume HUD
-            if let bri = brightnessFeedback {
+            if let bri = brightnessFeedback, !isLocked {
                 FeedbackHUD(icon: "sun.max.fill", value: bri, total: 1.0, label: nil, tint: .yellow)
             }
-            if let vol = volumeFeedback {
+            if let vol = volumeFeedback, !isLocked {
                 let boosted = vol > 1.001
                 FeedbackHUD(
                     icon: vol <= 0.01 ? "speaker.slash.fill" : (boosted ? "speaker.plus.fill" : "speaker.wave.3.fill"),
@@ -341,6 +357,37 @@ public struct PlayerControlsView: View {
                     label: "\(Int((vol * 100).rounded()))%",
                     tint: boosted ? .orange : .yellow
                 )
+            }
+            if isLocked {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        revealUnlockButton()
+                    }
+
+                if showsUnlockButton {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            Button(action: {
+                                showsUnlockButton = false
+                                onUnlock()
+                            }) {
+                                Image(systemName: "lock.open.fill")
+                                    .font(.title3)
+                                    .foregroundColor(.white)
+                                    .padding(12)
+                                    .background(Circle().fill(Color.black.opacity(0.5)))
+                            }
+                            .macPlainButtonStyle()
+                            .accessibilityLabel(L10n.unlockPlayer)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal)
+                    .padding(.top, isFullscreen ? 16 : 8)
+                    .transition(.opacity)
+                }
             }
         }
         #if os(macOS)
@@ -357,6 +404,18 @@ public struct PlayerControlsView: View {
         #endif
         .onAppear {
             resetTimer()
+        }
+        .onChange(of: isLocked) { _, locked in
+            if locked {
+                hideTimer?.cancel()
+                showsUnlockButton = false
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    isShowingControls = false
+                }
+            } else {
+                unlockHideTimer?.cancel()
+                revealControlsTemporarily()
+            }
         }
         .onChange(of: isPlaying) { _, playing in
             if !playing {
@@ -419,49 +478,6 @@ public struct PlayerControlsView: View {
         #endif
     }
 
-    @ViewBuilder
-    private func speedMenu(onSelect: @escaping (PlaybackSpeed) -> Void) -> some View {
-        Menu {
-            ForEach(PlaybackSpeed.allCases) { speed in
-                Button {
-                    onSelect(speed)
-                    resetTimer()
-                } label: {
-                    if speed == playbackSpeed {
-                        Label(speed.menuLabel, systemImage: "checkmark")
-                    } else {
-                        Text(speed.menuLabel)
-                    }
-                }
-            }
-        } label: {
-            Group {
-                if playbackSpeed == .normal {
-                    Image(systemName: "gauge.with.dots.needle.33percent")
-                        .font(.title3)
-                        .frame(width: 24, height: 24)
-                } else {
-                    Text(playbackSpeed.shortLabel)
-                        .font(.subheadline.weight(.bold).monospacedDigit())
-                        .foregroundColor(.yellow)
-                        .frame(minWidth: 24, minHeight: 24)
-                }
-            }
-            .foregroundColor(.white)
-            .padding(10)
-            .background(Circle().fill(Color.black.opacity(0.5)))
-            .contentShape(Circle())
-        }
-        .menuIndicator(.hidden)
-        .simultaneousGesture(TapGesture().onEnded { hideTimer?.cancel() })
-        .accessibilityLabel(L10n.playbackSpeedTitle)
-        #if os(macOS)
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .help("\(L10n.playbackSpeedTitle) (< / >)")
-        #endif
-    }
-
     private var volumeIconName: String {
         if isMuted || volume <= 0.01 {
             return "speaker.slash.fill"
@@ -471,6 +487,23 @@ public struct PlayerControlsView: View {
             return "speaker.wave.2.fill"
         } else {
             return "speaker.wave.3.fill"
+        }
+    }
+
+    private func revealUnlockButton() {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            showsUnlockButton = true
+        }
+        unlockHideTimer?.cancel()
+        unlockHideTimer = Task {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if !Task.isCancelled {
+                await MainActor.run {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        showsUnlockButton = false
+                    }
+                }
+            }
         }
     }
 

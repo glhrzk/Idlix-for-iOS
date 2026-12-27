@@ -55,7 +55,7 @@ public struct SubtitlePickerSheet: View {
                     appearanceList
                 }
             }
-            .navigationTitle(L10n.audioAndSubtitles)
+            .navigationTitle(L10n.subtitlesTitle)
             .inlineNavigationBarTitleDisplayMode()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

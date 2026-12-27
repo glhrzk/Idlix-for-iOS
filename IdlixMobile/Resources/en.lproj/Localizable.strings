@@ -234,3 +234,30 @@
 "download_missing_file" = "File removed from Files";
 "show_in_files" = "Show in Files";
 "redownload" = "Download Again";
+
+/* Player Options */
+"player_options" = "Player Options";
+"quality" = "Quality";
+"quality_auto" = "Automatic";
+"quality_unavailable" = "Quality options are not available for this stream";
+"audio_track" = "Audio Track";
+"audio_unavailable" = "No audio tracks available";
+"aspect_ratio" = "Aspect Ratio";
+"aspect_original" = "Original";
+"aspect_stretch" = "Stretch";
+"jump_to_time" = "Jump to Time";
+"jump_position_format" = "Current %@ of %@";
+"jump_invalid" = "Enter a valid time within the duration";
+"jump_go" = "Go";
+"video_info" = "Video Info";
+"info_resolution" = "Resolution";
+"info_codec" = "Codec";
+"info_bitrate" = "Bitrate";
+"info_frame_rate" = "Frame Rate";
+"info_audio" = "Audio";
+"info_duration" = "Duration";
+"lock_player" = "Lock Player";
+"unlock_player" = "Unlock";
+"mute" = "Mute";
+"unmute" = "Unmute";
+"subtitles_title" = "Subtitles";

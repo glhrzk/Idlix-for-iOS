@@ -386,6 +386,7 @@ public final class PlayerViewModel: ObservableObject {
     @Published public private(set) var audioTrackOptions: [AudioTrackOption] = []
     @Published public private(set) var selectedAudioTrackId: String? = nil
     @Published public var aspectRatio: PlayerAspectRatio = .original
+    @Published public var isControlsLocked: Bool = false
     public private(set) var isOfflinePlayback: Bool = false
 
     public var isQualitySelectionAvailable: Bool {
@@ -1165,6 +1166,7 @@ public final class PlayerViewModel: ObservableObject {
         selectedQualityUri = nil
         audioTrackOptions = []
         selectedAudioTrackId = nil
+        isControlsLocked = false
         cachedAudibleGroup = nil
         activePlaybackUrl = nil
         activeAssetHeaders = nil

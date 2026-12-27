@@ -60,6 +60,7 @@
 		9528017EA336122C6EECD1C4 /* Playback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67E6023D95643C78DEDCA725 /* Playback.swift */; };
 		974CA4E52DFD0B161166D2F7 /* IdlixRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEC8BA78CE777CB41C26B73C /* IdlixRepository.swift */; };
 		9C19A49370176F74332509BE /* PlayerViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC7B75993667B32869281502 /* PlayerViewModel.swift */; };
+		D00100010001000100010002 /* PlayerOptionsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00100010001000100010001 /* PlayerOptionsSheet.swift */; };
 		A890AAE7DCB1DAFA91FB0CDB /* MajorplayAPIService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8082EBAAD3F900F4AA5069D4 /* MajorplayAPIService.swift */; };
 		A00100010001000100010011 /* LocalHlsServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00100010001000100010012 /* LocalHlsServer.swift */; };
 		B27D89A70FB6A69A97295123 /* MediaPlayer.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EA093E8A454CC3CBDCA1695E /* MediaPlayer.framework */; };
@@ -129,6 +130,7 @@
 		B00100010001000100010035 /* PlayerControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A84C67402A6EF6F9FEFE420 /* PlayerControlsView.swift */; };
 		B00100010001000100010036 /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B12FF0C5D410E2EBF843D090 /* PlayerView.swift */; };
 		B00100010001000100010037 /* PlayerViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC7B75993667B32869281502 /* PlayerViewModel.swift */; };
+		D00100010001000100010003 /* PlayerOptionsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00100010001000100010001 /* PlayerOptionsSheet.swift */; };
 		B00100010001000100010038 /* SecureStreamLoadingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200010001000100010002 /* SecureStreamLoadingView.swift */; };
 		B00100010001000100010039 /* TurnstileVerificationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00200010001000100010004 /* TurnstileVerificationSheet.swift */; };
 		B0010001000100010001003A /* SubtitleOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57697E89E13E6BBCC5433A2F /* SubtitleOverlayView.swift */; };
@@ -224,6 +226,7 @@
 		F66BB51B7160C11B32514323 /* SeriesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeriesView.swift; sourceTree = "<group>"; };
 		F9457D7F44A4574D054EFFB9 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		FC7B75993667B32869281502 /* PlayerViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerViewModel.swift; sourceTree = "<group>"; };
+		D00100010001000100010001 /* PlayerOptionsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerOptionsSheet.swift; sourceTree = "<group>"; };
 		B00100010001000100010001 /* PlatformSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformSupport.swift; sourceTree = "<group>"; };
 		B00100010001000100010003 /* Info-macOS.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info-macOS.plist"; sourceTree = "<group>"; };
 		B00100010001000100010004 /* IdlixMac.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = IdlixMac.entitlements; sourceTree = "<group>"; };
@@ -470,6 +473,7 @@
 				2A84C67402A6EF6F9FEFE420 /* PlayerControlsView.swift */,
 				B12FF0C5D410E2EBF843D090 /* PlayerView.swift */,
 				FC7B75993667B32869281502 /* PlayerViewModel.swift */,
+				D00100010001000100010001 /* PlayerOptionsSheet.swift */,
 				A00200010001000100010002 /* SecureStreamLoadingView.swift */,
 				A00200010001000100010004 /* TurnstileVerificationSheet.swift */,
 				57697E89E13E6BBCC5433A2F /* SubtitleOverlayView.swift */,
@@ -673,6 +677,7 @@
 				1A8D0B539E29D7860DF3143C /* PlayerControlsView.swift in Sources */,
 				28C4F9B41752F16C5B301545 /* PlayerView.swift in Sources */,
 				9C19A49370176F74332509BE /* PlayerViewModel.swift in Sources */,
+				D00100010001000100010002 /* PlayerOptionsSheet.swift in Sources */,
 				A00200010001000100010001 /* SecureStreamLoadingView.swift in Sources */,
 				A00200010001000100010003 /* TurnstileVerificationSheet.swift in Sources */,
 				D43078DD97921C23F41B9576 /* SubtitleOverlayView.swift in Sources */,
@@ -742,6 +747,7 @@
 				B00100010001000100010035 /* PlayerControlsView.swift in Sources */,
 				B00100010001000100010036 /* PlayerView.swift in Sources */,
 				B00100010001000100010037 /* PlayerViewModel.swift in Sources */,
+				D00100010001000100010003 /* PlayerOptionsSheet.swift in Sources */,
 				B00100010001000100010038 /* SecureStreamLoadingView.swift in Sources */,
 				B00100010001000100010039 /* TurnstileVerificationSheet.swift in Sources */,
 				B0010001000100010001003A /* SubtitleOverlayView.swift in Sources */,
