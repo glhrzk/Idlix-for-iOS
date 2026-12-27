@@ -923,12 +923,7 @@ public final class PlayerViewModel: ObservableObject {
     }
 
     private static func firstFormatDescription(of track: AVAssetTrack) -> CMFormatDescription? {
-        for element in track.formatDescriptions {
-            if let desc = element as? CMFormatDescription {
-                return desc
-            }
-        }
-        return nil
+        track.formatDescriptions.first
     }
 
     private static func fourCCString(_ value: FourCharCode) -> String {
