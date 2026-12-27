@@ -923,7 +923,9 @@ public final class PlayerViewModel: ObservableObject {
     }
 
     private static func firstFormatDescription(of track: AVAssetTrack) -> CMFormatDescription? {
-        track.formatDescriptions.first
+        guard let first = track.formatDescriptions.first,
+              CFGetTypeID(first as CFTypeRef) == CMFormatDescriptionGetTypeID() else { return nil }
+        return first as! CMFormatDescription
     }
 
     private static func fourCCString(_ value: FourCharCode) -> String {
