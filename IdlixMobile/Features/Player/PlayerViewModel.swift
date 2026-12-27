@@ -916,7 +916,7 @@ public final class PlayerViewModel: ObservableObject {
                     parts.append(String(format: "%.0f kHz", asbd.mSampleRate / 1000.0))
                 }
             }
-            info.audioDescription = parts.joined(separator:  \u{00B7} ")
+            info.audioDescription = parts.joined(separator: " \u{00B7} ")
         }
 
         return info
