@@ -261,6 +261,87 @@ public enum PlayerAspectRatio: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+public enum JumpToTimeParser {
+    public static func parse(_ text: String) -> TimeInterval? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let parts = trimmed.components(separatedBy: ":")
+        guard parts.count == 2 || parts.count == 3 else { return nil }
+        var values: [Int] = []
+        for part in parts {
+            let digits = part.trimmingCharacters(in: .whitespaces)
+            guard !digits.isEmpty, digits.allSatisfy({ $0.isNumber }),
+                  let value = Int(digits) else { return nil }
+            values.append(value)
+        }
+        let seconds = values[values.count - 1]
+        guard seconds < 60 else { return nil }
+        if values.count == 3 {
+            guard values[1] < 60 else { return nil }
+            return TimeInterval(values[0] * 3600 + values[1] * 60 + seconds)
+        }
+        return TimeInterval(values[0] * 60 + seconds)
+    }
+
+    public static func formatClock(_ seconds: TimeInterval) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "00:00" }
+        let total = Int(seconds)
+        let s = total % 60
+        let m = (total / 60) % 60
+        let h = total / 3600
+        if h > 0 {
+            return String(format: "%02d:%02d:%02d", h, m, s)
+        }
+        return String(format: "%02d:%02d", m, s)
+    }
+}
+
+public struct VideoInfo: Equatable, Sendable {
+    public var resolution: String?
+    public var videoCodec: String?
+    public var bitrateBps: Double?
+    public var frameRate: Double?
+    public var audioDescription: String?
+    public var durationSeconds: TimeInterval
+
+    public init(
+        resolution: String? = nil,
+        videoCodec: String? = nil,
+        bitrateBps: Double? = nil,
+        frameRate: Double? = nil,
+        audioDescription: String? = nil,
+        durationSeconds: TimeInterval = 0
+    ) {
+        self.resolution = resolution
+        self.videoCodec = videoCodec
+        self.bitrateBps = bitrateBps
+        self.frameRate = frameRate
+        self.audioDescription = audioDescription
+        self.durationSeconds = durationSeconds
+    }
+
+    public var bitrateLabel: String? {
+        guard let bitrateBps, bitrateBps > 0 else { return nil }
+        if bitrateBps >= 1_000_000 {
+            return String(format: "%.1f Mbps", bitrateBps / 1_000_000.0)
+        }
+        return String(format: "%.0f Kbps", bitrateBps / 1_000.0)
+    }
+
+    public static func codecLabel(fourCC: String) -> String {
+        switch fourCC.lowercased() {
+        case "avc1": return "H.264 (avc1)"
+        case "hvc1", "hev1": return "H.265 (\(fourCC.lowercased()))"
+        case "vp09": return "VP9 (vp09)"
+        case "av01": return "AV1 (av01)"
+        case "mp4a": return "AAC (mp4a)"
+        case "ac-3": return "AC-3"
+        case "ec-3": return "E-AC-3"
+        default: return fourCC
+        }
+    }
+}
+
 public struct AudioTrackOption: Identifiable, Equatable, Sendable {
     public let id: String
     public let displayName: String
@@ -790,6 +871,73 @@ public final class PlayerViewModel: ObservableObject {
             item.select(first, in: group)
             selectedAudioTrackId = audioOptionId(first, in: group)
         }
+    }
+
+    public func videoInfo() -> VideoInfo {
+        var info = VideoInfo(durationSeconds: duration)
+        guard let item = player?.currentItem else { return info }
+
+        let size = item.presentationSize
+        if size.width > 0, size.height > 0 {
+            info.resolution = "\(Int(size.width))x\(Int(size.height))"
+        }
+
+        if let videoTrack = item.tracks.compactMap(\.assetTrack).first(where: { $0.mediaType == .video }) {
+            if videoTrack.nominalFrameRate > 0 {
+                info.frameRate = Double(videoTrack.nominalFrameRate)
+            }
+            if let desc = Self.firstFormatDescription(of: videoTrack) {
+                info.videoCodec = VideoInfo.codecLabel(fourCC: Self.fourCCString(CMFormatDescriptionGetMediaSubType(desc)))
+            }
+        }
+
+        if let event = item.accessLog()?.events.last {
+            if event.observedBitrate > 0 {
+                info.bitrateBps = event.observedBitrate
+            } else if event.indicatedBitrate > 0 {
+                info.bitrateBps = event.indicatedBitrate
+            }
+        }
+        if info.bitrateBps == nil, let selectedQualityUri,
+           let variant = availableQualities.first(where: { $0.id == HlsPlaylistParser.variantIdentity(selectedQualityUri) }),
+           variant.bandwidth > 0 {
+            info.bitrateBps = Double(variant.bandwidth)
+        }
+
+        if let audioTrack = item.tracks.compactMap(\.assetTrack).first(where: { $0.mediaType == .audio }),
+           let desc = Self.firstFormatDescription(of: audioTrack) {
+            var parts = [VideoInfo.codecLabel(fourCC: Self.fourCCString(CMFormatDescriptionGetMediaSubType(desc)))]
+            if let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(desc)?.pointee {
+                if asbd.mChannelsPerFrame > 0 {
+                    parts.append("\(asbd.mChannelsPerFrame) ch")
+                }
+                if asbd.mSampleRate > 0 {
+                    parts.append(String(format: "%.0f kHz", asbd.mSampleRate / 1000.0))
+                }
+            }
+            info.audioDescription = parts.joined(separator: " \u00b7 ")
+        }
+
+        return info
+    }
+
+    private static func firstFormatDescription(of track: AVAssetTrack) -> CMFormatDescription? {
+        for element in track.formatDescriptions {
+            if let desc = element as? CMFormatDescription {
+                return desc
+            }
+        }
+        return nil
+    }
+
+    private static func fourCCString(_ value: FourCharCode) -> String {
+        let bytes: [UInt8] = [
+            UInt8((value >> 24) & 0xFF),
+            UInt8((value >> 16) & 0xFF),
+            UInt8((value >> 8) & 0xFF),
+            UInt8(value & 0xFF)
+        ]
+        return String(bytes: bytes, encoding: .ascii) ?? ""
     }
 
     public func selectAndLoadSubtitle(_ sub: SubtitleTrack?) {

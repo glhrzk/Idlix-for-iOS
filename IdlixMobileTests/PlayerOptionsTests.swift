@@ -98,3 +98,39 @@ final class PlayerAspectRatioTests: XCTestCase {
         XCTAssertEqual(PlayerAspectRatio.stretch.fittedSize(in: container), container)
     }
 }
+
+final class JumpToTimeParserTests: XCTestCase {
+    func testParseHoursMinutesSeconds() {
+        XCTAssertEqual(JumpToTimeParser.parse("1:02:03"), 3723)
+        XCTAssertEqual(JumpToTimeParser.parse("0:00:00"), 0)
+        XCTAssertEqual(JumpToTimeParser.parse(" 2:00:00 "), 7200)
+    }
+
+    func testParseMinutesSeconds() {
+        XCTAssertEqual(JumpToTimeParser.parse("02:03"), 123)
+        XCTAssertEqual(JumpToTimeParser.parse("90:00"), 5400)
+    }
+
+    func testParseRejectsInvalid() {
+        XCTAssertNil(JumpToTimeParser.parse(""))
+        XCTAssertNil(JumpToTimeParser.parse("abc"))
+        XCTAssertNil(JumpToTimeParser.parse("10"))
+        XCTAssertNil(JumpToTimeParser.parse("1:60:00"))
+        XCTAssertNil(JumpToTimeParser.parse("1:00:60"))
+        XCTAssertNil(JumpToTimeParser.parse("-1:00"))
+        XCTAssertNil(JumpToTimeParser.parse("1:2:3:4"))
+    }
+
+    func testFormatClock() {
+        XCTAssertEqual(JumpToTimeParser.formatClock(3723), "01:02:03")
+        XCTAssertEqual(JumpToTimeParser.formatClock(123), "02:03")
+        XCTAssertEqual(JumpToTimeParser.formatClock(0), "00:00")
+    }
+
+    func testCodecLabels() {
+        XCTAssertEqual(VideoInfo.codecLabel(fourCC: "avc1"), "H.264 (avc1)")
+        XCTAssertEqual(VideoInfo.codecLabel(fourCC: "hvc1"), "H.265 (hvc1)")
+        XCTAssertEqual(VideoInfo.codecLabel(fourCC: "mp4a"), "AAC (mp4a)")
+        XCTAssertEqual(VideoInfo.codecLabel(fourCC: "xxxx"), "xxxx")
+    }
+}
