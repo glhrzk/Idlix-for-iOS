@@ -33,6 +33,9 @@ public final class LocalHlsServer: @unchecked Sendable {
     private var activeOrigin: String?
     private var pipSubtitleVtt: String = "WEBVTT\n\n"
     private var pipSubtitleVersion: Int = 0
+    private var selectedVariantUri: String?
+    private var masterVariants: [HlsVariant] = []
+    public var onMasterVariantsUpdated: (([HlsVariant]) -> Void)?
 
     public static let pipSubtitleGroupId = "idlix-subs"
     public static let pipSubtitleTrackName = "PiP Subtitles"
@@ -53,6 +56,26 @@ public final class LocalHlsServer: @unchecked Sendable {
         pipSubtitleVtt = "WEBVTT\n\n"
         pipSubtitleVersion += 1
         lock.unlock()
+    }
+
+    public func setSelectedVariantUri(_ uri: String?) {
+        lock.lock()
+        selectedVariantUri = uri
+        lock.unlock()
+    }
+
+    public func resetQualitySelection() {
+        lock.lock()
+        selectedVariantUri = nil
+        masterVariants = []
+        lock.unlock()
+    }
+
+    private func currentSelectedVariantUri() -> String? {
+        lock.lock()
+        let uri = selectedVariantUri
+        lock.unlock()
+        return uri
     }
 
     private func currentPipSubtitle() -> (vtt: String, version: Int) {
@@ -826,8 +849,30 @@ public final class LocalHlsServer: @unchecked Sendable {
                     let mediaUri = "http://127.0.0.1:\(activePort)/proxy/media.m3u8?url=\(encodedMediaUrl)&tk=\(encodedTk)&isSub=1"
                     rewritten = buildSyntheticMasterPlaylist(mediaPlaylistUri: mediaUri, port: activePort)
                 } else {
+                    if isMaster {
+                        let variants = HlsPlaylistParser.parseVariants(
+                            masterContent: playlistText,
+                            masterUrl: finalBaseUrl.absoluteString,
+                            tokenQuery: effectiveToken
+                        )
+                        lock.lock()
+                        masterVariants = variants
+                        lock.unlock()
+                        onMasterVariantsUpdated?(variants)
+                    }
+                    let effectivePlaylistText: String
+                    if isMaster, let selectedUri = currentSelectedVariantUri() {
+                        effectivePlaylistText = HlsPlaylistParser.filterMasterPlaylist(
+                            masterContent: playlistText,
+                            masterUrl: finalBaseUrl.absoluteString,
+                            tokenQuery: effectiveToken,
+                            selectedVariantUri: selectedUri
+                        )
+                    } else {
+                        effectivePlaylistText = playlistText
+                    }
                     let baseRewritten = rewritePlaylist(
-                        content: playlistText,
+                        content: effectivePlaylistText,
                         baseUrl: finalBaseUrl,
                         tokenQuery: effectiveToken,
                         port: activePort

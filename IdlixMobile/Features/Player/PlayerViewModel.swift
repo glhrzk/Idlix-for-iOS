@@ -260,7 +260,18 @@ public final class PlayerViewModel: ObservableObject {
     @Published public var volume: Float = 1.0
     @Published public var isMuted: Bool = false
     @Published public private(set) var playbackSpeed: PlaybackSpeed = PlaybackSpeed.stored()
+    @Published public private(set) var availableQualities: [HlsVariant] = []
+    @Published public private(set) var selectedQualityUri: String? = nil
     public private(set) var isOfflinePlayback: Bool = false
+
+    public var isQualitySelectionAvailable: Bool {
+        !isOfflinePlayback && availableQualities.count > 1
+    }
+
+    public var selectedQualityLabel: String? {
+        guard let selectedQualityUri else { return nil }
+        return availableQualities.first { $0.id == HlsPlaylistParser.variantIdentity(selectedQualityUri) }?.displayLabel
+    }
 
     public var isVolumeBoosted: Bool {
         volume > 1.001
@@ -278,6 +289,9 @@ public final class PlayerViewModel: ObservableObject {
     private var cachedLegibleGroup: AVMediaSelectionGroup?
     private var cachedPipSubtitleOption: AVMediaSelectionOption?
     private var userPaused: Bool = false
+    private var activePlaybackUrl: URL?
+    private var activeAssetHeaders: [String: String]?
+    private var qualityReloadCount: Int = 0
     private var pendingResumeTime: TimeInterval? = nil
     private var lastSavedTime: TimeInterval = 0
 
@@ -307,6 +321,12 @@ public final class PlayerViewModel: ObservableObject {
         cleanup()
         playbackError = nil
         isBuffering = true
+        LocalHlsServer.shared.resetQualitySelection()
+        LocalHlsServer.shared.onMasterVariantsUpdated = { [weak self] variants in
+            Task { @MainActor [weak self] in
+                self?.availableQualities = variants
+            }
+        }
 
         if forceRestartProxy {
             _ = LocalHlsServer.shared.restart()
@@ -348,8 +368,10 @@ public final class PlayerViewModel: ObservableObject {
             return
         }
 
+        activePlaybackUrl = finalUrl
         let asset: AVURLAsset
         if isOffline {
+            activeAssetHeaders = nil
             asset = AVURLAsset(url: finalUrl)
         } else {
             let activeOrigin: String
@@ -365,6 +387,7 @@ public final class PlayerViewModel: ObservableObject {
                 "Referer": "\(activeOrigin)/",
                 "Origin": activeOrigin
             ]
+            activeAssetHeaders = headers
             asset = AVURLAsset(url: finalUrl, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
         }
 
@@ -407,60 +430,7 @@ public final class PlayerViewModel: ObservableObject {
         self.isPlaying = false
         self.player = avPlayer
 
-        itemTracksObserver = item.observe(\.tracks, options: [.new]) { [weak self] currentItem, _ in
-            Task { @MainActor [weak self] in
-                guard let self, self.volume > 1.001 else { return }
-                await self.audioBooster.attachIfNeeded(to: currentItem)
-            }
-        }
-
-        itemStatusObserver = item.observe(\.status, options: [.new]) { [weak self] currentItem, _ in
-            Task { @MainActor [weak self] in
-                guard let self = self else { return }
-                switch currentItem.status {
-                case .readyToPlay:
-                    self.playbackError = nil
-                    self.bufferingDebounceTask?.cancel()
-                    self.bufferingDebounceTask = nil
-                    self.isBuffering = false
-                    self.updateDuration(from: currentItem)
-
-                    if let resumeSec = self.pendingResumeTime {
-                        self.pendingResumeTime = nil
-                        let target = CMTime(seconds: resumeSec, preferredTimescale: 600)
-                        self.player?.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
-                            Task { @MainActor [weak self] in
-                                guard let self, !self.userPaused else { return }
-                                self.startPlayback()
-                            }
-                        }
-                    } else if !self.userPaused {
-                        self.startPlayback()
-                    }
-                    await self.loadAndSyncPipSubtitleSelection()
-                    if self.volume > 1.001 {
-                        await self.audioBooster.attachIfNeeded(to: currentItem)
-                    }
-                case .failed:
-                    self.bufferingDebounceTask?.cancel()
-                    self.bufferingDebounceTask = nil
-                    self.isBuffering = false
-                    let errMsg = currentItem.error?.localizedDescription ?? "Gagal memuat video"
-                    if let errorLog = currentItem.errorLog()?.events.last,
-                       let comment = errorLog.errorComment, !comment.isEmpty {
-                        print("[PlayerViewModel] AVPlayer errorLog: domain=\(errorLog.errorDomain) code=\(errorLog.errorStatusCode) comment=\(comment)")
-                    }
-                    print("[PlayerViewModel] item playback failed: \(errMsg)")
-                    self.playbackError = errMsg
-                    let failedContentId = self.contentId
-                    Task {
-                        await PlaybackResolutionCache.shared.invalidate(contentId: failedContentId)
-                    }
-                default:
-                    break
-                }
-            }
-        }
+        observeItem(item)
 
         timeControlStatusObserver = avPlayer.observe(\.timeControlStatus, options: [.new]) { [weak self] playerInstance, _ in
             Task { @MainActor [weak self] in
@@ -536,6 +506,66 @@ public final class PlayerViewModel: ObservableObject {
         }
     }
 
+    private func observeItem(_ item: AVPlayerItem) {
+        itemTracksObserver?.invalidate()
+        itemStatusObserver?.invalidate()
+        itemTracksObserver = item.observe(\.tracks, options: [.new]) { [weak self] currentItem, _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.volume > 1.001 else { return }
+                await self.audioBooster.attachIfNeeded(to: currentItem)
+            }
+        }
+
+        itemStatusObserver = item.observe(\.status, options: [.new]) { [weak self] currentItem, _ in
+            Task { @MainActor [weak self] in
+                guard let self = self else { return }
+                switch currentItem.status {
+                case .readyToPlay:
+                    self.playbackError = nil
+                    self.bufferingDebounceTask?.cancel()
+                    self.bufferingDebounceTask = nil
+                    self.isBuffering = false
+                    self.updateDuration(from: currentItem)
+
+                    if let resumeSec = self.pendingResumeTime {
+                        self.pendingResumeTime = nil
+                        let target = CMTime(seconds: resumeSec, preferredTimescale: 600)
+                        self.player?.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                            Task { @MainActor [weak self] in
+                                guard let self, !self.userPaused else { return }
+                                self.startPlayback()
+                            }
+                        }
+                    } else if !self.userPaused {
+                        self.startPlayback()
+                    }
+                    await self.loadAndSyncPipSubtitleSelection()
+                    if self.volume > 1.001 {
+                        await self.audioBooster.attachIfNeeded(to: currentItem)
+                    }
+                case .failed:
+                    self.bufferingDebounceTask?.cancel()
+                    self.bufferingDebounceTask = nil
+                    self.isBuffering = false
+                    let errMsg = currentItem.error?.localizedDescription ?? "Gagal memuat video"
+                    if let errorLog = currentItem.errorLog()?.events.last,
+                       let comment = errorLog.errorComment, !comment.isEmpty {
+                        print("[PlayerViewModel] AVPlayer errorLog: domain=\(errorLog.errorDomain) code=\(errorLog.errorStatusCode) comment=\(comment)")
+                    }
+                    print("[PlayerViewModel] item playback failed: \(errMsg)")
+                    self.playbackError = errMsg
+                    let failedContentId = self.contentId
+                    Task {
+                        await PlaybackResolutionCache.shared.invalidate(contentId: failedContentId)
+                    }
+                default:
+                    break
+                }
+            }
+        }
+
+    }
+
     private func startPlayback() {
         guard let player = player else { return }
         if isOfflinePlayback {
@@ -543,6 +573,46 @@ public final class PlayerViewModel: ObservableObject {
         } else {
             player.play()
         }
+    }
+
+    public func selectQuality(variantUri: String?) {
+        guard isQualitySelectionAvailable else { return }
+        let newIdentity = variantUri.map { HlsPlaylistParser.variantIdentity($0) }
+        let oldIdentity = selectedQualityUri.map { HlsPlaylistParser.variantIdentity($0) }
+        guard newIdentity != oldIdentity else { return }
+        selectedQualityUri = variantUri
+        LocalHlsServer.shared.setSelectedVariantUri(variantUri)
+        reloadCurrentItemPreservingPosition()
+    }
+
+    private func reloadCurrentItemPreservingPosition() {
+        guard let player, let baseUrl = activePlaybackUrl,
+              baseUrl.host == "127.0.0.1" else { return }
+        let position = max(0, CMTimeGetSeconds(player.currentTime()))
+        let resumePosition = position.isFinite ? position : currentTime
+
+        qualityReloadCount += 1
+        var urlString = baseUrl.absoluteString
+        urlString += (urlString.contains("?") ? "&" : "?") + "qv=\(qualityReloadCount)"
+        guard let reloadUrl = URL(string: urlString) else { return }
+
+        let asset: AVURLAsset
+        if let headers = activeAssetHeaders {
+            asset = AVURLAsset(url: reloadUrl, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+        } else {
+            asset = AVURLAsset(url: reloadUrl)
+        }
+        let item = AVPlayerItem(asset: asset)
+        item.audioTimePitchAlgorithm = .timeDomain
+
+        cachedLegibleGroup = nil
+        cachedPipSubtitleOption = nil
+        pendingResumeTime = resumePosition
+        currentTime = resumePosition
+        isBuffering = true
+        playbackError = nil
+        observeItem(item)
+        player.replaceCurrentItem(with: item)
     }
 
     public func setPlaybackSpeed(_ speed: PlaybackSpeed) {
@@ -845,6 +915,12 @@ public final class PlayerViewModel: ObservableObject {
         cachedLegibleGroup = nil
         cachedPipSubtitleOption = nil
         LocalHlsServer.shared.clearActivePipSubtitle()
+        LocalHlsServer.shared.onMasterVariantsUpdated = nil
+        LocalHlsServer.shared.resetQualitySelection()
+        availableQualities = []
+        selectedQualityUri = nil
+        activePlaybackUrl = nil
+        activeAssetHeaders = nil
 
         if let token = timeObserverToken {
             player?.removeTimeObserver(token)

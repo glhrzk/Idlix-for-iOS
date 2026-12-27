@@ -22,6 +22,47 @@ public struct HlsMasterSelection: Sendable {
     }
 }
 
+public struct HlsVariant: Identifiable, Equatable, Sendable {
+    public let uri: String
+    public let bandwidth: Int64
+    public let width: Int
+    public let height: Int
+    public let codecs: String?
+    public let frameRate: Double?
+    public let audioGroup: String?
+
+    public var id: String { HlsPlaylistParser.variantIdentity(uri) }
+
+    public init(
+        uri: String,
+        bandwidth: Int64,
+        width: Int = 0,
+        height: Int = 0,
+        codecs: String? = nil,
+        frameRate: Double? = nil,
+        audioGroup: String? = nil
+    ) {
+        self.uri = uri
+        self.bandwidth = bandwidth
+        self.width = width
+        self.height = height
+        self.codecs = codecs
+        self.frameRate = frameRate
+        self.audioGroup = audioGroup
+    }
+
+    public var displayLabel: String {
+        var parts: [String] = []
+        if height > 0 {
+            parts.append("\(height)p")
+        }
+        if bandwidth > 0 {
+            parts.append(String(format: "%.1f Mbps", Double(bandwidth) / 1_000_000.0))
+        }
+        return parts.isEmpty ? "HD" : parts.joined(separator: " \u00b7 ")
+    }
+}
+
 public struct HlsSegmentTask: Sendable {
     public let index: Int
     public let remoteUrl: String
@@ -393,6 +434,166 @@ public enum HlsPlaylistParser {
             videoPlaylistFileName,
             ""
         ].joined(separator: "\n")
+    }
+
+public static func variantIdentity(_ uri: String) -> String {
+        uri.components(separatedBy: "?").first ?? uri
+    }
+
+    public static func parseVariants(
+        masterContent: String,
+        masterUrl: String,
+        tokenQuery: String? = nil
+    ) -> [HlsVariant] {
+        let effectiveToken = tokenQuery ?? extractTokenQuery(url: masterUrl)
+        let lines = masterContent
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+        var variants: [HlsVariant] = []
+        var i = 0
+        while i < lines.count {
+            let line = lines[i]
+            if line.uppercased().hasPrefix("#EXT-X-STREAM-INF:") {
+                var nextIdx = i + 1
+                while nextIdx < lines.count && (lines[nextIdx].isEmpty || lines[nextIdx].hasPrefix("#")) {
+                    nextIdx += 1
+                }
+                if nextIdx < lines.count {
+                    let attrs = parseAttributeList(line)
+                    var width = 0
+                    var height = 0
+                    if let resolution = attrs["RESOLUTION"] {
+                        let dims = resolution.lowercased().components(separatedBy: "x")
+                        if dims.count == 2 {
+                            width = Int(dims[0]) ?? 0
+                            height = Int(dims[1]) ?? 0
+                        }
+                    }
+                    let uri = resolveUriWithToken(
+                        baseUrl: masterUrl,
+                        targetUri: lines[nextIdx],
+                        tokenQuery: effectiveToken
+                    )
+                    variants.append(HlsVariant(
+                        uri: uri,
+                        bandwidth: Int64(attrs["BANDWIDTH"] ?? "") ?? 0,
+                        width: width,
+                        height: height,
+                        codecs: attrs["CODECS"],
+                        frameRate: Double(attrs["FRAME-RATE"] ?? ""),
+                        audioGroup: attrs["AUDIO"]
+                    ))
+                    i = nextIdx
+                }
+            }
+            i += 1
+        }
+
+        var bestByIdentity: [String: HlsVariant] = [:]
+        for variant in variants {
+            if let existing = bestByIdentity[variant.id], existing.bandwidth >= variant.bandwidth {
+                continue
+            }
+            bestByIdentity[variant.id] = variant
+        }
+        return bestByIdentity.values.sorted { a, b in
+            if a.height != b.height { return a.height > b.height }
+            return a.bandwidth > b.bandwidth
+        }
+    }
+
+    public static func filterMasterPlaylist(
+        masterContent: String,
+        masterUrl: String,
+        tokenQuery: String? = nil,
+        selectedVariantUri: String
+    ) -> String {
+        let effectiveToken = tokenQuery ?? extractTokenQuery(url: masterUrl)
+        let selectedIdentity = variantIdentity(selectedVariantUri)
+        let lines = masterContent.components(separatedBy: .newlines)
+
+        var output: [String] = []
+        var foundSelected = false
+        var i = 0
+        while i < lines.count {
+            let line = lines[i].trimmingCharacters(in: .whitespacesAndNewlines)
+            let upper = line.uppercased()
+            if upper.hasPrefix("#EXT-X-I-FRAME-STREAM-INF:") {
+                i += 1
+                continue
+            }
+            if upper.hasPrefix("#EXT-X-STREAM-INF:") {
+                var nextIdx = i + 1
+                while nextIdx < lines.count {
+                    let candidate = lines[nextIdx].trimmingCharacters(in: .whitespacesAndNewlines)
+                    if candidate.isEmpty || candidate.hasPrefix("#") {
+                        nextIdx += 1
+                    } else {
+                        break
+                    }
+                }
+                if nextIdx < lines.count {
+                    let uriLine = lines[nextIdx].trimmingCharacters(in: .whitespacesAndNewlines)
+                    let resolved = resolveUriWithToken(
+                        baseUrl: masterUrl,
+                        targetUri: uriLine,
+                        tokenQuery: effectiveToken
+                    )
+                    if variantIdentity(resolved) == selectedIdentity {
+                        foundSelected = true
+                        output.append(contentsOf: lines[i...nextIdx])
+                    }
+                    i = nextIdx + 1
+                    continue
+                }
+            }
+            output.append(lines[i])
+            i += 1
+        }
+
+        guard foundSelected else { return masterContent }
+        return output.joined(separator: "\n")
+    }
+
+    private static func parseAttributeList(_ line: String) -> [String: String] {
+        guard let colonIdx = line.firstIndex(of: ":") else { return [:] }
+        let body = String(line[line.index(after: colonIdx)...])
+        var attrs: [String: String] = [:]
+        var key = ""
+        var value = ""
+        var inQuotes = false
+        var readingValue = false
+        for char in body {
+            if char == "\"" {
+                inQuotes.toggle()
+                continue
+            }
+            if !inQuotes && char == "=" && !readingValue {
+                readingValue = true
+                continue
+            }
+            if !inQuotes && char == "," {
+                let trimmedKey = key.trimmingCharacters(in: .whitespaces).uppercased()
+                if !trimmedKey.isEmpty {
+                    attrs[trimmedKey] = value.trimmingCharacters(in: .whitespaces)
+                }
+                key = ""
+                value = ""
+                readingValue = false
+                continue
+            }
+            if readingValue {
+                value.append(char)
+            } else {
+                key.append(char)
+            }
+        }
+        let trimmedKey = key.trimmingCharacters(in: .whitespaces).uppercased()
+        if !trimmedKey.isEmpty {
+            attrs[trimmedKey] = value.trimmingCharacters(in: .whitespaces)
+        }
+        return attrs
     }
 
     private static func firstMatch(pattern: String, in text: String) -> String? {
